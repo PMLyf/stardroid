@@ -325,14 +325,22 @@ public class DiagnosticActivity extends androidx.fragment.app.FragmentActivity
     }
   }
 
-  private void setArrayValuesInUi(int valuesViewId, float[] values) {
-    StringBuilder valuesText = new StringBuilder();
-    for (float value : values) {
-      valuesText.append(String.format("%.2f", value));
-      valuesText.append(',');
+  private void setArrayValuesInUi(int valuesViewId, @Nullable float[] values) {
+    setText(valuesViewId, formatArrayValues(values));
+  }
+
+  static String formatArrayValues(@Nullable float[] values) {
+    if (values == null || values.length == 0) {
+      return "";
     }
-    valuesText.setLength(valuesText.length() - 1);
-    setText(valuesViewId, valuesText.toString());
+    StringBuilder valuesText = new StringBuilder();
+    for (int i = 0; i < values.length; i++) {
+      if (i > 0) {
+        valuesText.append(',');
+      }
+      valuesText.append(String.format(Locale.US, "%.2f", values[i]));
+    }
+    return valuesText.toString();
   }
 
   private void updateNetwork() {
