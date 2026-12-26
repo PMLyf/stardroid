@@ -9,9 +9,12 @@
 
 package com.google.android.stardroid.data.generator
 
+import com.google.android.stardroid.astronomy.BAND_PROFILE_SIZE
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -105,6 +108,164 @@ class SourceDataLoaderTest {
             runCatching { loadWithGeminiPatch(mapOf("featured" to featured)) }.exceptionOrNull()
         assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(error).hasMessageThat().contains(gemini)
+    }
+
+    private fun band(vararg overrides: Pair<String, JsonElement?>): JsonObject {
+        val values =
+            mutableMapOf<String, JsonElement?>(
+                "kind" to JsonPrimitive("band"),
+                "pole_ra" to JsonPrimitive(10.0),
+                "pole_dec" to JsonPrimitive(-20.0),
+                "half_width_deg" to JsonPrimitive(5.0),
+            )
+        values.putAll(overrides)
+        return JsonObject(values.mapNotNull { (k, v) -> v?.let { k to it } }.toMap())
+    }
+
+    @Test
+    fun `a band extent is parsed, with and without a profile`() {
+        val plain = loadWithGeminiPatch(mapOf("extent" to band()))
+        assertThat(plain.gemini().extent).isEqualTo(BandExtentRow(10.0, -20.0, 5.0))
+
+        val values = List(BAND_PROFILE_SIZE) { it / 100.0 }
+        val profile = JsonArray(values.map(::JsonPrimitive))
+        val profiled = loadWithGeminiPatch(mapOf("extent" to band("profile" to profile)))
+        assertThat(profiled.gemini().extent?.profile).containsExactlyElementsIn(values).inOrder()
+    }
+
+    @Test
+    fun `only the Milky Way has a shipped extent`() {
+        val extents =
+            SourceDataLoader.load(sourceData).objects
+                .mapNotNull { o -> o.extent?.let { o.id to it.copy(profile = null) } }
+        assertThat(extents)
+            .containsExactly("dso/milky_way" to BandExtentRow(192.859, 27.128, 10.0))
+    }
+
+    /** The `#` comment line atop the shipped CSV must not be read as a header or a row. */
+    @Test
+    fun `the Milky Way profile is read from its CSV, skipping the comment line`() {
+        val profile =
+            SourceDataLoader.load(sourceData).objects
+                .single { it.id == "dso/milky_way" }.extent!!.profile!!
+        assertThat(profile).hasSize(72)
+        assertThat(profile.all { it > 0.0 }).isTrue()
+        assertThat(profile.indexOf(profile.max())).isIn((0..3) + (68..71))
+    }
+
+    @Test
+    fun `a Milky Way profile of the wrong length fails naming the file`() {
+        assertBadProfile("l_deg,brightness\n0,1.0\n5,0.5\n") { it.contains("needs 72 rows") }
+    }
+
+    @Test
+    fun `a Milky Way profile out of 5 degree order fails naming the row`() {
+        val rows = (0 until 72).joinToString("\n") { "${it * 5 + if (it == 3) 1 else 0},1.0" }
+        assertBadProfile("l_deg,brightness\n$rows\n") { it.contains("row 3 has l_deg 16") }
+    }
+
+    @Test
+    fun `a non-numeric Milky Way brightness fails naming the row`() {
+        val rows = (0 until 72).joinToString("\n") { "${it * 5},${if (it == 3) "x" else "1.0"}" }
+        assertBadProfile("l_deg,brightness\n$rows\n") { it.contains("row 3 has brightness x") }
+    }
+
+    /** objects.json and the CSV must not both supply the band's profile. */
+    @Test
+    fun `a profile in objects json conflicts with the Milky Way CSV`() {
+        val dir = Files.createTempDirectory("source-data-test")
+        try {
+            sourceData.toFile().copyRecursively(dir.toFile())
+            val root =
+                Json.parseToJsonElement(Files.readString(dir.resolve("objects.json")))
+                    .jsonObject
+            val objects = root.getValue("objects").jsonObject
+            val milkyWay = objects.getValue("dso/milky_way").jsonObject
+            val extent =
+                JsonObject(
+                    milkyWay.getValue("extent").jsonObject +
+                        ("profile" to JsonArray(listOf(JsonPrimitive(1.0)))),
+                )
+            val patched = JsonObject(milkyWay + ("extent" to extent))
+            Files.writeString(
+                dir.resolve("objects.json"),
+                Json.encodeToString(
+                    JsonObject(
+                        root + ("objects" to JsonObject(objects + ("dso/milky_way" to patched))),
+                    ),
+                ),
+            )
+            val error = runCatching { SourceDataLoader.load(dir) }.exceptionOrNull()
+            assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
+            assertThat(error).hasMessageThat().contains("milky_way_profile.csv")
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    private fun assertBadProfile(
+        csv: String,
+        message: (String) -> Boolean,
+    ) {
+        val dir = Files.createTempDirectory("source-data-test")
+        try {
+            sourceData.toFile().copyRecursively(dir.toFile())
+            Files.writeString(dir.resolve("milky_way_profile.csv"), csv)
+            val error = runCatching { SourceDataLoader.load(dir) }.exceptionOrNull()
+            assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
+            assertWithMessage(
+                csv,
+            ).that(error?.message.orEmpty()).matches(".*milky_way_profile.csv.*")
+            assertWithMessage(csv).that(message(error?.message.orEmpty())).isTrue()
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a negative band profile value fails naming the object`() {
+        val values = List(BAND_PROFILE_SIZE) { JsonPrimitive(1.0) }.toMutableList()
+        values[7] = JsonPrimitive(-0.1)
+        val error =
+            runCatching {
+                loadWithGeminiPatch(mapOf("extent" to band("profile" to JsonArray(values))))
+            }.exceptionOrNull()
+        assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(error).hasMessageThat().contains("finite and non-negative")
+        assertThat(error).hasMessageThat().contains(gemini)
+    }
+
+    @Test
+    fun `a malformed extent fails naming the object`() {
+        val bad =
+            listOf(
+                band("kind" to JsonPrimitive("ellipse")),
+                band("kind" to null),
+                band("pole_ra" to null),
+                band("pole_dec" to null),
+                band("half_width_deg" to null),
+                band("pole_ra" to JsonPrimitive("10")),
+                band("pole_ra" to JsonPrimitive(361.0)),
+                band("pole_dec" to JsonPrimitive(91.0)),
+                band("half_width_deg" to JsonPrimitive(0.0)),
+                band("half_width_deg" to JsonPrimitive(-5.0)),
+                band("half_width_deg" to JsonPrimitive(90.5)),
+                band("pole_dec" to JsonPrimitive(-91.0)),
+                band("half_width" to JsonPrimitive(5.0)),
+                band("profile" to JsonPrimitive(1.0)),
+                band("profile" to JsonArray(List(BAND_PROFILE_SIZE - 1) { JsonPrimitive(1.0) })),
+                band("profile" to JsonArray(List(BAND_PROFILE_SIZE + 1) { JsonPrimitive(1.0) })),
+                band("profile" to JsonArray(emptyList())),
+                band("profile" to JsonArray(listOf(JsonPrimitive("bright")))),
+                JsonPrimitive("band"),
+            )
+        for (extent in bad) {
+            val error =
+                runCatching { loadWithGeminiPatch(mapOf("extent" to extent)) }.exceptionOrNull()
+            assertWithMessage("$extent").that(error)
+                .isInstanceOf(IllegalArgumentException::class.java)
+            assertWithMessage("$extent").that(error).hasMessageThat().contains(gemini)
+        }
     }
 
     /** The shipped data declares no constellation FOV — the field stays opt-in. */

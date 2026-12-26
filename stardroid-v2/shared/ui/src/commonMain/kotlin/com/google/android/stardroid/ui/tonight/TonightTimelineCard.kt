@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -35,11 +36,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.google.android.stardroid.events.NightTimeline
 import com.google.android.stardroid.events.TimeSpan
 import com.google.android.stardroid.events.TimelineMark
 import com.google.android.stardroid.ui.common.formatForLocale
 import com.google.android.stardroid.ui.resources.Res
+import com.google.android.stardroid.ui.resources.tonight_timeline_clouds
 import com.google.android.stardroid.ui.resources.tonight_timeline_dark
 import com.google.android.stardroid.ui.resources.tonight_timeline_description_dark
 import com.google.android.stardroid.ui.resources.tonight_timeline_description_moon_all_night
@@ -53,12 +56,19 @@ import kotlinx.datetime.Instant
 import org.jetbrains.compose.resources.stringResource
 
 private val BAND_HEIGHT = 16.dp
+private val CLOUD_CELL_HEIGHT = 8.dp
+private val CLOUD_CELL_GAP = 1.dp
 private val LANE_HEIGHT = 22.dp
+
+// Between a lane's bar and the next lane's label.
+private val LANE_GAP = 2.dp
+
 private val AXIS_HEIGHT = 20.dp
 private val LABEL_TO_BAR = 14.dp
 private val BAR_HEIGHT = 6.dp
 private val POINT_RADIUS = 4.dp
 private val TICK_HEIGHT = 4.dp
+private val HOUR_LABEL_GAP = 4.dp
 private const val FAINT_ALPHA = 0.4f
 private const val DIM_ALPHA = 0.45f
 
@@ -70,6 +80,9 @@ internal fun TimelineCard(
     // Keeps an empty lane for a pick still being worked out, so the card doesn't grow when it
     // arrives (D151m).
     pickPending: Boolean = false,
+    clouds: CloudsState? = null,
+    // The forecast in words, for the content description.
+    cloudSentence: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
@@ -88,12 +101,33 @@ internal fun TimelineCard(
             }
         }
     val sentences = sentences()
-    val description = remember(labels, sentences) { labels.describe(sentences) }
-    // Lane order: the Moon, the highlights, then the pick.
+    val description =
+        remember(labels, sentences, cloudSentence) {
+            listOfNotNull(labels.describe(sentences), cloudSentence)
+                .joinToString(" ")
+                .ifEmpty { null }
+        }
+    val cloudHours = (clouds as? CloudsState.Forecast)?.hours.orEmpty()
+    val cloudsWord = stringResource(Res.string.tonight_timeline_clouds)
+    val cloudLabelHeight =
+        with(LocalDensity.current) {
+            remember(measurer, cloudsWord, labelStyle) {
+                measurer.measure(cloudsWord, labelStyle)
+            }.size.height.toDp()
+        }
+    // Grows with the font, so the label stays off its cells and the lane below.
+    val cloudCellTop = max(LABEL_TO_BAR, cloudLabelHeight - LANE_GAP)
+    val cloudLane =
+        if (cloudHours.isNotEmpty() || clouds == CloudsState.Loading) {
+            cloudCellTop + CLOUD_CELL_HEIGHT + LANE_GAP
+        } else {
+            0.dp
+        }
+    // Lane order under the clouds: the Moon, the highlights, then the pick.
     val firstHighlight = if (timeline.moon != null) 1 else 0
     val pickIndex = firstHighlight + timeline.lanes.size
     val laneCount = pickIndex + if (timeline.pick != null || pickPending) 1 else 0
-    val height = BAND_HEIGHT + LANE_HEIGHT * laneCount + AXIS_HEIGHT
+    val height = BAND_HEIGHT + cloudLane + LANE_HEIGHT * laneCount + AXIS_HEIGHT
     val span = TimeSpan(timeline.window.start, timeline.window.end)
 
     val bandColors =
@@ -103,13 +137,15 @@ internal fun TimelineCard(
                 lerp(colors.surfaceBright, colors.surfaceContainerLowest, fraction)
             }
         }
-    val laneColors = remember(labels.lanes) { labels.lanes.map { dotColor(it.quality) } }
+    val laneColors =
+        remember(labels.lanes, colors) { labels.lanes.map { colors.dotColor(it.quality) } }
     val textColor = colors.onSurfaceVariant
     val barColor = colors.onSurface
     val dimColor = colors.surfaceContainerLow.copy(alpha = DIM_ALPHA)
     val tickColor = colors.outlineVariant
     val nowColor = colors.onSurface
     val pickColor = colors.secondary
+    val cloudColor = colors.onSurfaceVariant
 
     Box(
         Modifier
@@ -152,7 +188,21 @@ internal fun TimelineCard(
                 )
             }
 
-            fun laneTop(index: Int) = BAND_HEIGHT.toPx() + LANE_HEIGHT.toPx() * index
+            if (cloudLane > 0.dp) {
+                drawLabel(measurer, cloudsWord, style, 0f, BAND_HEIGHT.toPx(), w)
+            }
+            cloudCells(cloudHours, span, w).forEach {
+                drawRect(
+                    cloudColor.copy(alpha = it.alpha),
+                    Offset(it.left, (BAND_HEIGHT + cloudCellTop).toPx()),
+                    Size(
+                        (it.right - it.left - CLOUD_CELL_GAP.toPx()).coerceAtLeast(0f),
+                        CLOUD_CELL_HEIGHT.toPx(),
+                    ),
+                )
+            }
+
+            fun laneTop(index: Int) = (BAND_HEIGHT + cloudLane).toPx() + LANE_HEIGHT.toPx() * index
             timeline.moon?.let { moon ->
                 val bar = moon.mark as? TimelineMark.Bar
                 val alpha = moonAlpha(timeline.moonIllumination)
@@ -207,18 +257,27 @@ internal fun TimelineCard(
                     drawLabel(measurer, label, style.copy(color = pickColor), x(start), top, w)
                 }
             }
-            val lanesBottom = BAND_HEIGHT.toPx() + LANE_HEIGHT.toPx() * laneCount
+            val lanesBottom = laneTop(laneCount)
 
-            labels.ticks.forEach {
-                val tx = x(it.at)
+            val hourLabels = labels.ticks.map { measurer.measure(it.label, style) }
+            val labelStarts =
+                hourLabelStarts(
+                    labels.ticks.map { x(it.at) },
+                    hourLabels.map { it.size.width.toFloat() },
+                    w,
+                    HOUR_LABEL_GAP.toPx(),
+                )
+            labels.ticks.forEachIndexed { i, tick ->
+                val tx = x(tick.at)
                 drawLine(
                     tickColor,
                     Offset(tx, lanesBottom),
                     Offset(tx, lanesBottom + TICK_HEIGHT.toPx()),
                 )
-                val layout = measurer.measure(it.label, style)
-                val left = labelStartX(tx - layout.size.width / 2f, layout.size.width.toFloat(), w)
-                drawText(layout, topLeft = Offset(left, lanesBottom + TICK_HEIGHT.toPx()))
+                labelStarts[i]?.let { left ->
+                    val topLeft = Offset(left, lanesBottom + TICK_HEIGHT.toPx())
+                    drawText(hourLabels[i], topLeft = topLeft)
+                }
             }
 
             labels.now?.let {

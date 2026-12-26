@@ -13,9 +13,12 @@ import com.google.android.stardroid.analytics.AnalyticsEvents
 import com.google.android.stardroid.analytics.FakeAnalytics
 import com.google.android.stardroid.astronomy.ViewDirectionMode
 import com.google.android.stardroid.settings.AutoDimness
+import com.google.android.stardroid.settings.CloudForecastChoice
 import com.google.android.stardroid.settings.FakeSettings
 import com.google.android.stardroid.settings.FontSize
 import com.google.android.stardroid.settings.OneEuroEaseOff
+import com.google.android.stardroid.startup.Experiment
+import com.google.android.stardroid.startup.ExperimentConfig
 import com.google.android.stardroid.testing.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,6 +98,64 @@ class SettingsViewModelTest {
         ).isFalse()
     }
 
+    @Test
+    fun `the cloud forecast switch shows only when its flag is on`() {
+        assertThat(SettingsViewModel(settings, analytics).cloudForecastAvailable).isFalse()
+        assertThat(
+            SettingsViewModel(settings, analytics, CloudForecastOn).cloudForecastAvailable,
+        ).isTrue()
+    }
+
+    @Test
+    fun `the cloud forecast is off until agreed to and each write is logged`() =
+        testScope.runTest {
+            runCurrent()
+            assertThat(viewModel.state.value.cloudForecast).isFalse()
+
+            viewModel.agreeToCloudForecast()
+            runCurrent()
+            assertThat(viewModel.state.value.cloudForecast).isTrue()
+            assertThat(settings.cloudForecastState.value).isEqualTo(CloudForecastChoice.ON)
+
+            viewModel.declineCloudForecast()
+            runCurrent()
+            assertThat(viewModel.state.value.cloudForecast).isFalse()
+            assertThat(settings.cloudForecastState.value).isEqualTo(CloudForecastChoice.OFF)
+
+            assertThat(analytics.events.map { it.name to it.params })
+                .containsExactly(
+                    AnalyticsEvents.PREFERENCE_CHANGE_EVENT to
+                        mapOf(
+                            AnalyticsEvents.PREFERENCE_CHANGE_EVENT_VALUE to "cloud_forecast:true",
+                        ),
+                    AnalyticsEvents.PREFERENCE_CHANGE_EVENT to
+                        mapOf(
+                            AnalyticsEvents.PREFERENCE_CHANGE_EVENT_VALUE to "cloud_forecast:false",
+                        ),
+                )
+        }
+
+    @Test
+    fun `not now is logged the first time only`() =
+        testScope.runTest {
+            viewModel.declineCloudForecast()
+            runCurrent()
+            viewModel.declineCloudForecast()
+            runCurrent()
+
+            assertThat(analytics.events.map { it.params })
+                .containsExactly(
+                    mapOf(AnalyticsEvents.PREFERENCE_CHANGE_EVENT_VALUE to "cloud_forecast:false"),
+                )
+        }
+
+    private object CloudForecastOn : ExperimentConfig by ExperimentConfig.Static {
+        override fun isEnabled(experiment: Experiment): Boolean =
+            experiment == Experiment.CLOUD_FORECAST
+
+        override fun isEnabledNow(experiment: Experiment): Boolean = isEnabled(experiment)
+    }
+
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -114,6 +175,7 @@ class SettingsViewModelTest {
             assertThat(state.tapToIdentifyInAutoMode).isTrue()
             assertThat(state.autoLevelHorizon).isTrue()
             assertThat(state.hapticFeedback).isTrue()
+            assertThat(state.sharing).isTrue()
             assertThat(state.fontSize).isEqualTo(FontSize.MEDIUM)
             assertThat(state.autoDimness).isEqualTo(AutoDimness.SYSTEM)
             assertThat(state.disableGyro).isFalse()
@@ -129,6 +191,7 @@ class SettingsViewModelTest {
             viewModel.setTapToIdentifyInAutoMode(true)
             viewModel.setAutoLevelHorizon(false)
             viewModel.setHapticFeedback(false)
+            viewModel.setSharing(false)
             viewModel.setFontSize(FontSize.LARGE)
             viewModel.setAutoDimness(AutoDimness.CLASSIC)
             viewModel.setDisableGyro(true)
@@ -144,6 +207,8 @@ class SettingsViewModelTest {
             assertThat(state.autoLevelHorizon).isFalse()
             assertThat(state.hapticFeedback).isFalse()
             assertThat(settings.hapticFeedbackState.value).isFalse()
+            assertThat(state.sharing).isFalse()
+            assertThat(settings.sharingEnabledState.value).isFalse()
             assertThat(state.fontSize).isEqualTo(FontSize.LARGE)
             assertThat(state.autoDimness).isEqualTo(AutoDimness.CLASSIC)
             assertThat(state.disableGyro).isTrue()

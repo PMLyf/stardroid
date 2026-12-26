@@ -130,10 +130,10 @@ Android SDK, and nothing may depend on `:render:gles3` except `:app`.
 These are contract, not implementation, and the new backend inherits them unchanged:
 
 - **Painter's algorithm, depth test off** (D18). Layer order by `LayerScene.depth`; within a
-  layer, glows → lines → images → points → labels; within a type, list order. This is what makes
-  solar-system occlusion correct (Moon over Sun at an eclipse). GLES3 makes a depth buffer
-  cheap and *we still do not want one* — the sky is a sphere at unit distance and the ordering
-  is semantic, not geometric.
+  layer, lines → patches → glow-only points → images → points → labels; within a type, list
+  order. This is what makes solar-system occlusion correct (Moon over Sun at an eclipse). GLES3
+  makes a depth buffer cheap and *we still do not want one* — the sky is a sphere at unit
+  distance and the ordering is semantic, not geometric.
 - **`RENDERMODE_WHEN_DIRTY`** (D23). A still device draws nothing. Off-screen post-processing
   passes (§7) are a standing temptation to go continuous; they must not.
 - **G9 resource lifecycle.** CPU-retained `LayerScene`s are the source of truth; GPU resources
@@ -213,7 +213,8 @@ Small, and deliberately so:
 3. `sprite.vert/frag` — instanced screen-space quads; serves icons **and** labels (labels bind an
    `R8` atlas and modulate by colour; icons bind RGBA and modulate by tint). One shader, two
    configurations.
-4. `skyquad.vert/frag` — world-space textured quads: images, and later the constellation patches.
+4. `skyquad.vert/frag` — world-space textured quads: images. Sky patches are a mesh, not a quad, so
+   they have a program of their own, `skypatch.vert/frag` (§7.3).
 5. `glow.vert/frag` — additive gradient bands.
 6. `sky.vert/frag` — the gradient dome.
 
@@ -359,7 +360,7 @@ could not wait for a separate slice.
 | --- | --- | --- |
 | §7.1 Sky gradient | Mostly built | Preetham per pixel, twilight (warm band, Earth's shadow, Belt of Venus), linear-space tone map and dither: §10.1. **Not built:** moonlight, light pollution, and driving `magnitudeLimit` from sky brightness (§10.2). |
 | §7.2 Horizon and ground | Partly built | A translucent ground with a depth cue (§10.3), which also subsumes "the glow, properly". **Not built:** the horizon profile, extinction and refraction. |
-| §7.3 Constellation art | Not built | Needs the spherical patch primitive; this is where the unused indexed-mesh helpers in `Mesh` would be used. |
+| §7.3 Constellation art | Not built | The spherical patch primitive it needs is drawn (`SkyPatchDrawer`); the art is not made. |
 | §7.4 Lunar eclipses | Built | The CPU version on GLES1 (D106) and a per-pixel version on GLES3 (`eclipseTint` in `common.glsl`, used by `skyquad.frag`). |
 | §8.14 Night mode | Built, but as a uniform | Not a post-process: `applyNightMode` is one function and one `bool` uniform, and each image keeps a single texture. |
 | §8.15 Label halos | Built | §10.1 item 2. |
@@ -505,9 +506,17 @@ recoloured and cut out, with the derived assets living under
 own decision entry before any art is commissioned or traced, and it is the long pole: budget it
 as an art project with a rendering component, not the reverse.
 
-**API extension:** a new `SkyPatchPrimitive` (or `ImagePrimitive` gains a `sphericalPatch` mode)
-plus per-figure anchor data in the catalog. This is the single clearest example of why §6
+**API extension:** `SkyPatchPrimitive` in `:render:api` (sky-legibility.md §6.4; the draw contract
+is on its KDoc), plus per-figure anchor data in the catalog, with the three-star registration done
+on the CPU when the `SkyPatchMesh` is built. This is the single clearest example of why §6
 recommends retiring GLES1 rather than dual-implementing.
+
+**How it is drawn:** `SkyPatchDrawer`, an indexed mesh per patch, between a layer's lines and its
+glow-only points. Meshes are cached by identity and carry over when a scene is resubmitted, so a new
+opacity or tint is only a uniform. The image's red channel is uploaded as `R8`, through a second
+`TextureCache` of that format: a quarter of the RGBA cost, with its own byte budget. Night mode
+only shifts the colour to red, so the shader has no constant to keep in step; the clamp is
+`SkyPatch.drawnOpacity`, on the CPU.
 
 ### 7.4 Lunar eclipses
 
@@ -633,7 +642,8 @@ commitment.
 7. Does Part B's API growth stay additive on `:render:api`, or does the spherical patch justify a
    contract revision? (§7.3) *So far additive:* `SkyGradient` gained `zenithDirection`,
    `turbidity` and `Ground`, and the glow primitive was removed outright (§10.3). The
-   spherical patch is still undecided.
+   spherical patch is designed as an additive primitive (sky-legibility.md §6.4), first used by
+   the Milky Way band.
 8. Should the sky model be Preetham (cheaper, well-trodden) or Hošek–Wilkie (better, especially at
    twilight)? A spike, not a debate. (§7.1) *Preetham shipped* (§10.1). PR #1058 noted that the
    daytime horizon reads mauve rather than pale blue and that the cause is undiagnosed, so

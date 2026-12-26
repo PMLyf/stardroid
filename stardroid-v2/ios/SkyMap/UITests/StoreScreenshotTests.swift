@@ -136,6 +136,29 @@ final class StoreScreenshotTests: XCTestCase {
         capture(self, "10-sunset")
     }
 
+    func testTonight() {
+        continueAfterFailure = true
+        app.launch()
+        passStartup(app)
+        let keep = app.buttons["Keep Waiting"]
+        if keep.waitForExistence(timeout: 35) { keep.tap() }
+        let manual = app.buttons["Switch to manual mode"]
+        if manual.exists { manual.tap() }
+        showControls()
+        app.buttons["More options"].tap()
+        let entry = app.descendants(matching: .any)["Tonight"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        // Lets the list load and its thumbnails decode.
+        sleep(6)
+        // Pull the sheet up so the timeline and the first rows are all in shot.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52)).press(
+            forDuration: 0.1,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)))
+        sleep(3)
+        capture(self, "11-tonight")
+    }
+
     func testNight() {
         continueAfterFailure = true
         app.launch()
@@ -169,7 +192,9 @@ final class StoreScreenshotTests: XCTestCase {
         app.buttons["Sky coloring"].tap()
 
         app.buttons["Time travel"].tap()
-        app.buttons["Set date"].tap()
+        sleep(1)
+        timeTravelReadout(app).tap()
+        sheetButton(app, "Set date").tap()
         let day = app.buttons["Friday, November 20, 2026"]
         for _ in 0..<12 where !day.exists {
             app.buttons["Change to previous month"].tap()
@@ -178,7 +203,7 @@ final class StoreScreenshotTests: XCTestCase {
         day.tap()
         app.buttons["OK"].tap()
         sleep(1)
-        app.buttons["Set time"].tap()
+        sheetButton(app, "Set time").tap()
         sleep(1)
         app.buttons["AM"].tap()
         app.buttons["7 o'clock"].tap()

@@ -300,6 +300,14 @@ class FakeSettings : Settings {
         tonightDigestEnabledState.value = enabled
     }
 
+    val sharingEnabledState = MutableStateFlow(true)
+
+    override val sharingEnabled: Flow<Boolean> = sharingEnabledState
+
+    override suspend fun setSharingEnabled(enabled: Boolean) {
+        sharingEnabledState.value = enabled
+    }
+
     val hapticFeedbackState = MutableStateFlow(true)
 
     override val hapticFeedback: Flow<Boolean> = hapticFeedbackState
@@ -322,6 +330,18 @@ class FakeSettings : Settings {
 
     override suspend fun setSatelliteDataEnabled(enabled: Boolean) {
         satelliteDataEnabledState.value = enabled
+    }
+
+    val cloudForecastState = MutableStateFlow(CloudForecastChoice.NOT_ASKED)
+
+    override val cloudForecast: Flow<CloudForecastChoice> = cloudForecastState
+
+    override suspend fun agreeToCloudForecast() {
+        cloudForecastState.value = CloudForecastChoice.ON
+    }
+
+    override suspend fun declineCloudForecast() {
+        cloudForecastState.value = CloudForecastChoice.OFF
     }
 
     val labelSizeHintShownState = MutableStateFlow(false)

@@ -9,6 +9,7 @@
 
 package com.google.android.stardroid.data.generator
 
+import com.google.android.stardroid.astronomy.BAND_PROFILE_SIZE
 import com.google.android.stardroid.catalog.MeteorShower
 import com.google.android.stardroid.catalog.MonthDay
 import com.google.android.stardroid.catalog.NameNormalizer
@@ -44,6 +45,15 @@ data class ObjectRow(
     val featuredEquipment: String? = null,
     val featuredInterest: Double? = null,
     val featuredDarkSky: Boolean = false,
+    val extent: BandExtentRow? = null,
+)
+
+/** A band extent (the only kind so far), in J2000 degrees. */
+data class BandExtentRow(
+    val poleRa: Double,
+    val poleDec: Double,
+    val halfWidthDeg: Double,
+    val profile: List<Double>? = null,
 )
 
 /** One `meteor_shower` sidecar row; dates are `"MM-DD"` ([MonthDay.parse]-compatible). */
@@ -151,6 +161,26 @@ data class CatalogData(
             } else {
                 require(!o.featuredDarkSky) {
                     "'${o.id}' has needs_dark_sky but no featured block"
+                }
+            }
+            o.extent?.let { e ->
+                require(e.poleRa in 0.0..360.0) {
+                    "'${o.id}' extent pole_ra out of range: ${e.poleRa}"
+                }
+                require(e.poleDec in -90.0..90.0) {
+                    "'${o.id}' extent pole_dec out of range: ${e.poleDec}"
+                }
+                require(e.halfWidthDeg > 0.0 && e.halfWidthDeg <= 90.0) {
+                    "'${o.id}' extent half_width_deg out of range: ${e.halfWidthDeg}"
+                }
+                e.profile?.let { profile ->
+                    require(profile.size == BAND_PROFILE_SIZE) {
+                        "'${o.id}' extent profile must have $BAND_PROFILE_SIZE values, " +
+                            "not ${profile.size}"
+                    }
+                    require(profile.all { it.isFinite() && it >= 0.0 }) {
+                        "'${o.id}' extent profile must be finite and non-negative: $profile"
+                    }
                 }
             }
             o.ra?.let { require(it in 0.0..360.0) { "'${o.id}' ra out of range: $it" } }

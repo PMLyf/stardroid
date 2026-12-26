@@ -17,6 +17,7 @@ import com.google.android.stardroid.analytics.NoOpAnalytics
 import com.google.android.stardroid.analytics.trackLayerToggled
 import com.google.android.stardroid.astronomy.Ephemeris
 import com.google.android.stardroid.astronomy.SatellitePass
+import com.google.android.stardroid.astronomy.SkyTime
 import com.google.android.stardroid.astronomy.SolarSystemBody
 import com.google.android.stardroid.astronomy.horizonAltitudeDeg
 import com.google.android.stardroid.catalog.CatalogRepository
@@ -126,7 +127,8 @@ class SearchViewModel(
     private val locale: StateFlow<LocaleSpec>,
     private val ephemeris: Ephemeris,
     private val now: () -> Instant,
-    private val times: Flow<Instant>,
+    private val skyTimes: Flow<SkyTime>,
+    private val skyNow: () -> SkyTime,
     private val settings: Settings,
     // The platform log for a failed query (Android's Log.e). Shared code has no logger of its own.
     private val logError: (message: String, cause: Throwable) -> Unit,
@@ -681,8 +683,8 @@ class SearchViewModel(
             emptyList()
         }
 
-    /** The map's time, which time travel moves: what the results' visibility is for. */
-    fun skyTime(): Instant = now()
+    /** The time on screen, which time travel moves: what the results' visibility is for. */
+    fun shownTime(): Instant = now()
 
     fun setQuery(text: String) {
         _query.value = text
@@ -741,7 +743,9 @@ class SearchViewModel(
             if (source == SearchSource.RECENT) {
                 guardedStore("Dropping a dead recent search") { remove(SearchEntry.Object(id, "")) }
             }
-            if (SatelliteIds.noradIdFor(id) != null) searchFailed(id.value)
+            if (SatelliteIds.noradIdFor(id) != null) {
+                searchFailed(id.value, AnalyticsEvents.SEARCH_FAIL_SATELLITE_UNTRACKED)
+            }
         }
     }
 
@@ -813,7 +817,7 @@ class SearchViewModel(
                     SolarSystemIds.bodyFor(hit.id),
                 )
             } else {
-                searchFailed(hit.name)
+                searchFailed(hit.name, AnalyticsEvents.SEARCH_FAIL_NO_POSITION)
             }
         }
     }
@@ -836,7 +840,7 @@ class SearchViewModel(
             if (chosen != null) {
                 select(chosen, source)
             } else if (hits.isEmpty()) {
-                searchFailed(q)
+                searchFailed(q, AnalyticsEvents.SEARCH_FAIL_NO_HITS)
             }
         }
     }
@@ -1008,9 +1012,8 @@ class SearchViewModel(
         }
     }
 
-    // Per tick, as the layer draws it: a snapshot from the search's instant drifts as time travels.
     private suspend fun follow(body: SolarSystemBody) {
-        times
+        skyTimes
             .map { bodyDirection(body, it) }
             .flowOn(computeContext)
             .collect { direction ->
@@ -1096,10 +1099,16 @@ class SearchViewModel(
     private fun normalizeTerm(term: String): String =
         term.trim().replace(WHITESPACE, " ").lowercase()
 
-    private fun searchFailed(term: String) {
+    private fun searchFailed(
+        term: String,
+        reason: String,
+    ) {
         analytics.trackEvent(
             AnalyticsEvents.SEARCH_FAILED_EVENT,
-            mapOf(AnalyticsEvents.SEARCH_TERM to normalizeTerm(term)),
+            mapOf(
+                AnalyticsEvents.SEARCH_TERM to normalizeTerm(term),
+                AnalyticsEvents.SEARCH_FAIL_REASON to reason,
+            ),
         )
         _noResults.value = true
     }
@@ -1115,7 +1124,7 @@ class SearchViewModel(
         body: SolarSystemBody?,
     ): Vector3? {
         hit.position?.let { return it.toGeocentricVector() }
-        body?.let { return bodyDirection(it, now()) }
+        body?.let { return bodyDirection(it, skyNow()) }
         return info?.position?.toGeocentricVector()
     }
 
@@ -1149,10 +1158,15 @@ class SearchViewModel(
                 }
         }
 
+    // As SolarSystemLayer draws it: the gliding instant, with the observer moved for the held
+    // rotation (the Moon's parallax).
     private fun bodyDirection(
         body: SolarSystemBody,
-        time: Instant,
-    ): Vector3 = ephemeris.topocentricPosition(body, time, location()).toGeocentricVector()
+        sky: SkyTime,
+    ): Vector3 =
+        ephemeris
+            .topocentricPosition(body, sky.instant, sky.observerFor(location()))
+            .toGeocentricVector()
 
     companion object {
         private val PINNABLE_KINDS = setOf(LayerKind.STARS, LayerKind.DEEP_SKY)

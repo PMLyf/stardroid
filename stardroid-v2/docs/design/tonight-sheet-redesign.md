@@ -94,7 +94,8 @@ night. The highlight wording in the mockup is illustrative: the rows keep today'
 `NotificationText`, unchanged.
 
 Colours come only from `MaterialTheme.colorScheme`, so the night-mode scheme turns everything
-red. The highlight dot colours stay `highlightDot` and `WidgetColors`, as today.
+red. That includes the highlight dots and the timeline's bars: `primary`, `secondary` and `outline`
+are the same colours as the widgets' gold, blue and grey dots by day.
 
 ## 4. Header, highlights and the quiet state
 
@@ -313,7 +314,9 @@ a fixed height: 16 dp band + 22 dp per lane + 20 dp hour labels.
 - **Tonight's pick:** a lane in `colorScheme.secondary` over its window (§6.3), labelled with its
   name. Added by W8.
 - **Hour ticks** every two hours on even local hours, labelled with the hour only ("18", "20"…,
-  or "6 PM" style in 12-hour locales, using the platform time format), `labelSmall`.
+  or "6 PM" style in 12-hour locales, using the platform time format), `labelSmall`. A label
+  that would touch another is left out and its tick kept; one pushed off its tick by the card's
+  edge is the first to be dropped.
 - **Now:** a dashed 1 dp vertical line at `now` when it is inside the span, and the part of the
   card before it dimmed (a 45% `surfaceContainerLow` overlay).
 
@@ -909,7 +912,8 @@ Listed in #1469; not part of this design.
 - "I saw it", starting an observing log (#1468).
 - The pick in the widget or the digest.
 - Hand-written tie-ins for anniversaries and news.
-- Weather (#1468): a new network service and a privacy-policy change.
+- Weather (#1468): a new network service and a privacy-policy change. Now designed in
+  [cloud-forecast.md](cloud-forecast.md).
 
 ## 9. Analytics
 

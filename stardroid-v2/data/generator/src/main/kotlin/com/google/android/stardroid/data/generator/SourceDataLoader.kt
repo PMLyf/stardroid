@@ -9,8 +9,13 @@
 
 package com.google.android.stardroid.data.generator
 
+import com.google.android.stardroid.astronomy.BAND_PROFILE_SIZE
+import com.google.android.stardroid.catalog.Extent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
@@ -35,7 +40,11 @@ object SourceDataLoader {
     private const val DEEP_SKY_LAYER = "deep_sky"
     private const val CONSTELLATIONS_LAYER = "constellations"
     private const val METEOR_SHOWERS_LAYER = "meteor_showers"
+    private val EXTENT_KEYS = setOf("kind", "pole_ra", "pole_dec", "half_width_deg", "profile")
     private val FEATURED_KEYS = setOf("equipment", "interest", "needs_dark_sky")
+    private const val MILKY_WAY_ID = "dso/milky_way"
+    private const val MILKY_WAY_PROFILE = "milky_way_profile.csv"
+    private const val PROFILE_STEP_DEG = 360 / BAND_PROFILE_SIZE
 
     /** Universal-locale file name; its rows get locale `''` (designations match everywhere). */
     private const val UNIVERSAL = "universal"
@@ -170,12 +179,14 @@ object SourceDataLoader {
             val featuredInterest = featured?.get("interest")?.jsonPrimitive?.doubleOrNull
             val featuredDarkSky =
                 featured?.get("needs_dark_sky")?.jsonPrimitive?.boolean ?: false
+            val extent = meta["extent"]?.let { parseExtent(id, it) }
             val existing = objects[id]
             objects[id] =
                 existing?.copy(
                     featuredEquipment = featuredEquipment,
                     featuredInterest = featuredInterest,
                     featuredDarkSky = featuredDarkSky,
+                    extent = extent,
                     parentObjectId = string("parent") ?: existing.parentObjectId,
                     imageRef = string("image_ref") ?: existing.imageRef,
                     magnitude = existing.magnitude ?: meta["magnitude"]?.jsonPrimitive?.double,
@@ -201,11 +212,27 @@ object SourceDataLoader {
                     featuredEquipment = featuredEquipment,
                     featuredInterest = featuredInterest,
                     featuredDarkSky = featuredDarkSky,
+                    extent = extent,
                 )
             meta["see_also"]?.jsonArray?.forEachIndexed { seq, target ->
                 links += LinkRow(id, target.jsonPrimitive.content, seq)
             }
         }
+
+        // The band's brightness by longitude lives in its own CSV, so objects.json may not
+        // also carry one.
+        val milkyWay =
+            requireNotNull(objects[MILKY_WAY_ID]) { "objects.json lacks '$MILKY_WAY_ID'" }
+        val band = requireNotNull(milkyWay.extent) { "'$MILKY_WAY_ID' needs a band extent" }
+        require(band.profile == null) {
+            "objects.json entry '$MILKY_WAY_ID' extent must not carry a profile; " +
+                "$MILKY_WAY_PROFILE supplies it"
+        }
+        objects[MILKY_WAY_ID] =
+            milkyWay.copy(
+                extent =
+                    band.copy(profile = readBandProfile(sourceDir.resolve(MILKY_WAY_PROFILE))),
+            )
 
         // Localized names; universal.csv carries the '' locale.
         val names = mutableListOf<NameRow>()
@@ -294,6 +321,41 @@ object SourceDataLoader {
         ).also { it.validate() }
     }
 
+    /** Ranges are checked by [CatalogData.validate]; this checks the shape. */
+    private fun parseExtent(
+        id: String,
+        element: JsonElement,
+    ): BandExtentRow {
+        val where = "objects.json entry '$id' extent"
+        require(element is JsonObject) { "$where must be an object" }
+        require(element.keys.all { it in EXTENT_KEYS }) {
+            "$where has unknown keys ${element.keys - EXTENT_KEYS}, expected only $EXTENT_KEYS"
+        }
+        val kind = (element["kind"] as? JsonPrimitive)?.contentOrNull
+        require(kind == Extent.Band.KIND) {
+            "$where has unknown kind '$kind', expected '${Extent.Band.KIND}'"
+        }
+
+        fun number(value: JsonElement?) =
+            (value as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
+
+        fun field(key: String) =
+            requireNotNull(
+                number(element[key]),
+            ) { "$where needs a number '$key'" }
+        val profile =
+            element["profile"]?.let { values ->
+                require(values is JsonArray) { "$where profile must be an array of numbers" }
+                values.map { requireNotNull(number(it)) { "$where profile has a non-number: $it" } }
+            }
+        return BandExtentRow(
+            poleRa = field("pole_ra"),
+            poleDec = field("pole_dec"),
+            halfWidthDeg = field("half_width_deg"),
+            profile = profile,
+        )
+    }
+
     private fun Path.sortedFiles(ext: String) =
         listDirectoryEntries()
             .filter { it.extension == ext }
@@ -302,9 +364,30 @@ object SourceDataLoader {
     private fun readJson(path: Path): JsonObject =
         Json.parseToJsonElement(Files.readString(path)).jsonObject
 
-    /** Minimal RFC-4180 reader: quoted fields, doubled-quote escapes, no embedded newlines. */
+    /** Row i covers galactic longitude l = 5i° to 5i + 5°. */
+    private fun readBandProfile(path: Path): List<Double> {
+        val rows = readCsv(path)
+        require(rows.size == BAND_PROFILE_SIZE) {
+            "$path needs $BAND_PROFILE_SIZE rows, found ${rows.size}"
+        }
+        return rows.mapIndexed { i, row ->
+            val expected = i * PROFILE_STEP_DEG
+            require(row["l_deg"]?.toIntOrNull() == expected) {
+                "$path row $i has l_deg ${row["l_deg"]}, expected $expected"
+            }
+            requireNotNull(row["brightness"]?.toDoubleOrNull()) {
+                "$path row $i has brightness ${row["brightness"]}, expected a number"
+            }
+        }
+    }
+
+    /**
+     * Minimal RFC-4180 reader: quoted fields, doubled-quote escapes, no embedded newlines.
+     * Blank lines and `#` comment lines are skipped.
+     */
     private fun readCsv(path: Path): List<Map<String, String>> {
-        val lines = Files.readAllLines(path).filter { it.isNotBlank() }
+        val lines =
+            Files.readAllLines(path).filter { it.isNotBlank() && !it.startsWith("#") }
         if (lines.isEmpty()) return emptyList()
         val header = splitCsvLine(lines.first())
         return lines.drop(1).map { line ->

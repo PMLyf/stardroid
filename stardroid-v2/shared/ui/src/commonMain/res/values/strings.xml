@@ -41,6 +41,7 @@
     <string name="layer_stars" translation_description="Toggle label for the layer showing stars.">Stars</string>
     <string name="layer_constellations" translation_description="Toggle label for the layer showing constellation figures and names.">Constellations</string>
     <string name="layer_deep_sky" translation_description="Toggle label for the layer showing deep-sky objects such as galaxies and nebulae.">Deep-sky objects</string>
+    <string name="layer_milky_way" translation_description="Toggle label for the layer showing the band of the Milky Way.">Milky Way</string>
     <string name="layer_solar_system" translation_description="Toggle label for the layer showing the Sun, Moon, and planets.">Solar system</string>
     <string name="layer_meteor_showers" translation_description="Toggle label for the layer showing the radiant points of annual meteor showers.">Meteor showers</string>
     <string name="layer_satellites" translation_description="Toggle label for the layer showing artificial satellites such as the International Space Station.">Satellites</string>
@@ -79,6 +80,7 @@
     <string name="layer_help_stars" translation_description="Long-press explanation of the stars layer.">The stars, sized by brightness and tinted by color. Tap any star for details.</string>
     <string name="layer_help_constellations" translation_description="Long-press explanation of the constellations layer.">The lines and names of the constellations, to help you find your way around the star patterns.</string>
     <string name="layer_help_deep_sky" translation_description="Long-press explanation of the deep-sky layer.">Galaxies, nebulae and star clusters: objects far beyond our solar system. Many need binoculars or a telescope to see for real.</string>
+    <string name="layer_help_milky_way" translation_description="Long-press explanation of the Milky Way layer.">The faint band of our own galaxy across the sky. It fades as the map is set to show fewer faint objects.</string>
     <string name="layer_help_solar_system" translation_description="Long-press explanation of the solar system layer.">The Sun, the Moon (with its current phase) and the planets.</string>
     <string name="layer_help_meteor_showers" translation_description="Long-press explanation of the meteor showers layer.">The radiant of each annual meteor shower: the point in the sky the meteors appear to stream from.</string>
     <string name="layer_help_satellites" translation_description="Long-press explanation of the satellites layer.">Satellites such as the International Space Station (ISS) and Tiangong (CSS), shown where they are right now. Needs recently downloaded orbit data.</string>
@@ -89,17 +91,7 @@
     <string name="layer_help_sky_gradient" translation_description="Long-press explanation of the sky coloring toggle.">Shades the sky to match the time of day, bright by day and dark at night, and colors the ground.</string>
     <string name="layer_help_hud" translation_description="Long-press explanation of the pointing readout toggle.">A readout of where your phone is pointing: its compass direction and altitude.</string>
     <string name="layer_help_camera" translation_description="Long-press explanation of the through-camera toggle.">Shows the live camera behind the sky map so the drawn sky overlays the real one. Needs motion sensors.</string>
-    <string name="layer_help_options_stars" translation_description="Long-press note listing what can be customized on the stars layer.">Star colors: tint bright stars by their true color.\nBright star glow: a soft glow around the brightest stars and planets.</string>
-    <string name="layer_help_options_solar_system" translation_description="Long-press note listing what can be customized on the solar system layer.">Disc size: how big the Sun, Moon and planets are drawn.\nEclipse alerts: a notification before a lunar or solar eclipse.</string>
-    <string name="layer_help_options_satellites" translation_description="Long-press note listing what can be customized on the satellites layer.">Pass alerts: a notification before the best visible pass each night.</string>
-    <string name="layer_help_options_meteor_showers" translation_description="Long-press note listing what can be customized on the meteor showers layer.">Peak alerts: a notification on the evening a shower reaches its annual peak.</string>
-    <string name="layer_help_options_grid" translation_description="Long-press note listing what can be customized on the celestial grid layer.">Line count: a line every 3, 2 or 1 hours and every 30°, 15° or 10°.\nLine brightness: normal, bright or brightest, for twilight, daylight or light-polluted skies.</string>
-    <string name="layer_help_options_altaz_grid" translation_description="Long-press note listing what can be customized on the alt/az grid layer.">Line count: 8, 12 or 24 direction lines.\nLine brightness: normal, bright or brightest, for twilight, daylight or light-polluted skies.</string>
-    <string name="layer_help_customizable" translation_description="Heading in the layer help popup above the list of customizable options.">What you can customize</string>
-    <string name="layer_help_expand_hint" translation_description="Hint in the layer help popup for layers with options, pointing to the arrow button on the row.">Tap the arrow on the row to change these.</string>
-    <string name="layer_help_customize" translation_description="Button in the layer help popup that opens the Layers sheet on that layer's options.">Customize</string>
-    <string name="layer_help_close" translation_description="Button that dismisses the layer help popup.">Got it</string>
-    <string name="layer_help_long_click_label" translation_description="Accessibility label for the long-press action on a layer row, which shows an explanation of the layer.">Show what this does</string>
+    <string name="layer_long_click_label" translation_description="Accessibility label for the long-press action on a layer button or row, which opens the Layers sheet on that layer's options.">Show options</string>
     <string name="layers_sheet_title" translation_description="Title of the bottom sheet listing sky map layers the user can show or hide.">Layers</string>
     <string name="layers_group_objects" translation_description="Layers-sheet group header for layers that draw sky objects (stars, planets, deep-sky objects).">Objects</string>
     <string name="layers_group_reference" translation_description="Layers-sheet group header for reference elements drawn over the sky (coordinate grid, horizon, ecliptic).">Reference</string>
@@ -298,17 +290,22 @@ Faintest object hides anything dimmer than the number you pick. The presets are 
     <string name="search_status_with_angle" translation_description="Search chip status line: a direction in words, then the angle to turn in degrees. %1$s is the direction words such as Up and to the left, %2$d is the angle in degrees.">%1$s · %2$d°</string>
     <string name="search_chip_info_description" translation_description="Accessibility label for the info button on the search chip, which opens the info card of the object being looked for.">Open info card</string>
     <string name="search_chip_stop_description" translation_description="Accessibility label for the close button on the search chip, which stops guiding the user to the object.">Stop guiding</string>
-    <string name="time_travel_title" translation_description="Title of the time travel dialog.">Time travel</string>
-    <string name="time_travel_visiting" translation_description="Readout in the time travel dialog showing the currently chosen destination date and time. %1$s is the formatted date and time.">Visiting: %1$s</string>
+    <string name="time_travel_jump_title" translation_description="Title of the time travel sheet, which lists dates, times and astronomical events to jump to.">Jump to</string>
+    <string name="time_travel_jump_action" translation_description="Screen reader action for tapping the date and time shown in the time travel controls. It opens a list of dates, times and events to jump to.">Choose a date, time or event</string>
+    <string name="time_travel_group_tonight" translation_description="Heading in the time travel sheet over the soonest events: now, the next sunset and the next sunrise.">Tonight</string>
+    <string name="time_travel_group_coming_up" translation_description="Heading in the time travel sheet over upcoming astronomical events, such as the next full moon or eclipse.">Coming up</string>
+    <string name="time_travel_group_past" translation_description="Heading in the time travel sheet over historical astronomical events, such as the Apollo 11 Moon landing.">From the past</string>
+    <string name="time_travel_in_minutes" translation_description="After an event\'s date in the time travel sheet: how soon it is. %1$d is a number of minutes, 1 to 60. \'min\' abbreviates minutes.">in %1$d min</string>
+    <string name="time_travel_in_hours" translation_description="After an event\'s date in the time travel sheet: how soon it is. %1$d is a number of hours, 1 to 48. \'h\' abbreviates hours.">in %1$d h</string>
+    <string name="time_travel_in_days" translation_description="After an event\'s date in the time travel sheet: how soon it is. %1$d is a number of days, always 2 or more.">in %1$d days</string>
     <string name="time_travel_pick_date" translation_description="Button in the time travel dialog that opens a date picker.">Set date</string>
     <string name="time_travel_pick_time" translation_description="Button in the time travel dialog that opens a time picker.">Set time</string>
-    <string name="time_travel_select_event" translation_description="Placeholder hint for the dropdown list of astronomical events in the time travel dialog. Picking one sets the date and time to travel to.">Jump to an event…</string>
     <string name="time_travel_go" translation_description="Button that starts time travel to the chosen date.">Go</string>
-    <string name="time_travel_from_now" translation_description="Button that starts time travel from the present moment, letting the user play time forward or backward from now.">Start from now</string>
     <string name="time_travel_ok" translation_description="Confirmation button in the date and time pickers.">OK</string>
     <string name="time_travel_cancel" translation_description="Button that closes a time travel dialog without doing anything.">Cancel</string>
-    <string name="time_travel_pause" translation_description="Player button that freezes time travel playback. Rendered as a pause symbol.">❚❚</string>
-    <string name="time_travel_play" translation_description="Player button that starts time travel playback. Rendered as a play symbol.">▶</string>
+    <string name="time_travel_pause" translatable="false">❚❚</string>
+    <string name="time_travel_play" translatable="false">▶</string>
+    <string name="time_travel_play_back" translatable="false">◀</string>
     <string name="time_travel_play_description" translation_description="Screen reader label of the time travel button that starts playback.">Play</string>
     <string name="time_travel_pause_description" translation_description="Screen reader label of the time travel button that freezes playback.">Pause</string>
     <string name="time_travel_rate_pill_description" translation_description="Screen reader label of the time travel speed pill, which opens a list of speeds.">Speed</string>
@@ -507,8 +504,8 @@ Faintest object hides anything dimmer than the number you pick. The presets are 
     <string name="settings_section_appearance" translation_description="Preferences title for section about app appearance">Appearance</string>
     <string name="settings_section_sensors" translation_description="Preferences category heading for sensor settings">Sensors</string>
     <string name="settings_section_other" translation_description="Preferences category heading for miscellaneous settings such as the usage statistics opt-out">Other</string>
-    <string name="enable_analytics" translation_description="Preference label to opt in to sending anonymous usage statistics">Send usage statistics</string>
-    <string name="enable_analytics_desc" translation_description="Description/summary for the usage statistics preference">Make Sky Map better by sending anonymous data to Google Analytics</string>
+    <string name="enable_analytics" translation_description="Preference label to opt in to sending usage statistics">Send usage statistics</string>
+    <string name="enable_analytics_desc" translation_description="Description/summary for the usage statistics preference">Make Sky Map better by sending usage statistics, not linked to your name or account, to Firebase Analytics</string>
     <string name="settings_diagnostics_summary" translation_description="Summary for the settings row that opens the diagnostics screen, which shows technical sensor, location and performance readouts useful when reporting a problem">Sensor, location and performance details</string>
     <string name="settings_section_advanced" translation_description="Preferences category heading for advanced or experimental settings that most people will not need to change">Advanced</string>
     <string name="settings_renderer" translation_description="Preference title for choosing which graphics engine draws the sky map">Graphics engine (beta)</string>
@@ -572,6 +569,10 @@ Faintest object hides anything dimmer than the number you pick. The presets are 
     <string name="settings_announcements" translation_description="Preference title: occasional messages from the Sky Map team about rare sky events, shown as a notification, in the widget and when the app opens">Messages from Sky Map</string>
     <string name="settings_announcements_summary" translation_description="Explanation of the announcements preference">Rare heads-ups such as a strong aurora or a bright planet. Shown as a notification, in the Sky Tonight widget, or when you open the app.</string>
     <string name="settings_announcements_summary_ios" translation_description="Explanation of the announcements preference on iPhone, where messages are shown when the app is opened and in the Tonight sheet, not as notifications or in widgets. Tonight is that sheet's name.">Rare heads-ups such as a strong aurora or a bright planet. Shown when you open the app, and in Tonight.</string>
+    <string name="settings_sharing" translation_description="Preference title: turns every way of sharing from the app on or off">Sharing</string>
+    <string name="settings_sharing_summary" translation_description="Explanation of the sharing preference: when off, share buttons are hidden and AR photos are only saved">Show share buttons. When off, AR photos are saved but never offered for sharing.</string>
+    <string name="settings_cloud_forecast" translation_description="Settings switch that turns the cloud forecast on the Tonight sheet on or off">Cloud forecast</string>
+    <string name="settings_cloud_forecast_summary" translation_description="Summary under the cloud forecast setting">See on the Tonight sheet when the sky may be clear</string>
     <string name="settings_tonight_digest" translation_description="Preference title: a single evening notification summarizing what\'s visible tonight">Tonight\'s sky digest</string>
     <string name="settings_tonight_digest_summary" translation_description="Explanation of the tonight-digest notification preference">One summary after sunset, skipped on quiet nights</string>
     <string name="settings_notifications_blocked" translation_description="Warning row shown when the user enabled notifications in the app but blocked them at the system level">Notifications are blocked for Sky Map</string>
@@ -795,6 +796,24 @@ Faintest object hides anything dimmer than the number you pick. The presets are 
     <string name="tonight_timeline_description_moon_from" translation_description="Screen-reader summary of the Tonight sheet timeline: the Moon rises during the night and stays up; %1$s is the time it rises">Moon up from %1$s.</string>
     <string name="tonight_timeline_description_moon_until" translation_description="Screen-reader summary of the Tonight sheet timeline: the Moon is up at sunset and sets during the night; %1$s is the time it sets">Moon up until %1$s.</string>
     <string name="tonight_timeline_description_moon_between" translation_description="Screen-reader summary of the Tonight sheet timeline: the Moon rises and sets during the night; %1$s is the time it rises, %2$s the time it sets">Moon up from %1$s to %2$s.</string>
+    <string name="tonight_timeline_clouds" translation_description="Tonight sheet: short label above the row of the night timeline that shows cloud cover hour by hour. A noun">Clouds</string>
+    <string name="tonight_clouds_clear_all_night" translation_description="Tonight sheet: one-line cloud forecast under the night timeline, also read out by screen readers. Few or no clouds all night">Mostly clear all night</string>
+    <string name="tonight_clouds_cloudy_all_night" translation_description="Tonight sheet: one-line cloud forecast. Clouds cover the sky all night">Cloudy all night</string>
+    <string name="tonight_clouds_clear_rest_of_night" translation_description="Tonight sheet: one-line cloud forecast, shown when it is already dark. Few or no clouds from now until the night ends">Mostly clear for the rest of the night</string>
+    <string name="tonight_clouds_cloudy_rest_of_night" translation_description="Tonight sheet: one-line cloud forecast, shown when it is already dark. Clouds cover the sky from now until the night ends">Cloudy for the rest of the night</string>
+    <string name="tonight_clouds_clear_until" translation_description="Tonight sheet: one-line cloud forecast. The sky is mostly clear at first, then clouds arrive; %1$s is the time they arrive">Mostly clear until %1$s</string>
+    <string name="tonight_clouds_clearing_after" translation_description="Tonight sheet: one-line cloud forecast. Cloudy at first, then the sky clears; %1$s is the time it clears">Clearing after %1$s</string>
+    <string name="tonight_clouds_clearest_between" translation_description="Tonight sheet: one-line cloud forecast. The clearest part of the night, with more cloud before and after; %1$s is the time it starts, %2$s the time it ends">Clearest from %1$s to %2$s</string>
+    <string name="tonight_clouds_mostly_cloudy" translation_description="Tonight sheet: one-line cloud forecast. More cloud than clear sky tonight">Mostly cloudy tonight</string>
+    <string name="tonight_clouds_partly_cloudy" translation_description="Tonight sheet: one-line cloud forecast. Some cloud and some clear sky tonight">Partly cloudy tonight</string>
+    <string name="tonight_clouds_offer_title" translation_description="Tonight sheet: title of a row that offers to turn on the cloud forecast; tapping it opens a dialog">Cloud forecast</string>
+    <string name="tonight_clouds_offer_detail" translation_description="Tonight sheet: second line of the row that offers to turn on the cloud forecast">See when the sky may be clear tonight</string>
+    <string name="cloud_forecast_dialog_title" translation_description="Title of the dialog that asks whether to turn on the cloud forecast">Turn on the cloud forecast?</string>
+    <string name="cloud_forecast_dialog_location" translation_description="Cloud forecast dialog, first paragraph: what is sent and to whom. Sky Map is the app\'s name">The forecast needs your approximate location. It is rounded to about 28 km (17 miles) and sent to Sky Map\'s server.</string>
+    <string name="cloud_forecast_dialog_source" translation_description="Cloud forecast dialog, second paragraph: where the forecast comes from. Open-Meteo is a company name; do not translate it">The forecast comes from Open-Meteo.</string>
+    <string name="cloud_forecast_dialog_settings" translation_description="Cloud forecast dialog, third paragraph. Settings is the app\'s own settings screen">You can turn it off at any time in Settings.</string>
+    <string name="cloud_forecast_dialog_turn_on" translation_description="Cloud forecast dialog: button that agrees and turns the forecast on">Turn on</string>
+    <string name="cloud_forecast_dialog_not_now" translation_description="Cloud forecast dialog: button that leaves the forecast off">Not now</string>
     <string name="tonight_widget_header" translation_description="Small header label on the tonight widget; %1$s is a short date like \'Wed 30 Jul\'">Tonight · %1$s</string>
     <string name="tonight_widget_sun_times" translation_description="Header line on the tonight widget; %1$s is the sunset time, %2$s the time the sky becomes fully dark">sun sets %1$s · dark %2$s</string>
     <string name="tonight_widget_sunset_only" translation_description="Header fragment when only the sunset time is known; %1$s is the sunset time">sun sets %1$s</string>

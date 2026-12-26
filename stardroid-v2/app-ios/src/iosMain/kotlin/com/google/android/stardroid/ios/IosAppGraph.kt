@@ -23,8 +23,10 @@ import com.google.android.stardroid.catalog.CatalogRepository
 import com.google.android.stardroid.catalog.CelestialObjectId
 import com.google.android.stardroid.catalog.LayerKind
 import com.google.android.stardroid.catalog.LocaleSpec
+import com.google.android.stardroid.clouds.CloudForecastRepository
 import com.google.android.stardroid.data.RoomCatalogRepository
 import com.google.android.stardroid.data.SkyMapDatabaseFactory
+import com.google.android.stardroid.data.satellites.DirectoryTextFiles
 import com.google.android.stardroid.ios.widgets.WidgetSharedStore
 import com.google.android.stardroid.layers.LayerRegistry
 import com.google.android.stardroid.layers.SatelliteLayer
@@ -59,6 +61,7 @@ import com.google.android.stardroid.startup.FlagSourceExperimentConfig
 import com.google.android.stardroid.startup.SerializedFlagSource
 import com.google.android.stardroid.startup.StartupRouter
 import com.google.android.stardroid.startup.StartupState
+import com.google.android.stardroid.startup.marketingVersionKey
 import com.google.android.stardroid.surfaces.NotificationText
 import com.google.android.stardroid.time.TimeController
 import com.google.android.stardroid.ui.calibration.CompassCalibrationViewModel
@@ -79,10 +82,12 @@ import com.google.android.stardroid.ui.search.SearchViewModel
 import com.google.android.stardroid.ui.settings.SettingsViewModel
 import com.google.android.stardroid.ui.startup.AnnouncementViewModel
 import com.google.android.stardroid.ui.startup.StartupViewModel
+import com.google.android.stardroid.ui.startup.iosAppVersionName
 import com.google.android.stardroid.ui.timetravel.ScrubberObjectRef
 import com.google.android.stardroid.ui.timetravel.TimeTravelViewModel
 import com.google.android.stardroid.ui.timetravel.scrubberOverlaySource
 import com.google.android.stardroid.ui.tonight.PickInputs
+import com.google.android.stardroid.ui.tonight.RepositoryTonightClouds
 import com.google.android.stardroid.ui.tonight.TonightPickCache
 import com.google.android.stardroid.ui.tonight.TonightPickWarmUp
 import com.google.android.stardroid.ui.tonight.TonightViewModel
@@ -121,6 +126,7 @@ import org.jetbrains.compose.resources.getString
 import platform.CoreMotion.CMMotionManager
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSBundle
+import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
@@ -151,6 +157,7 @@ class IosAppGraph(
     val experiments: ExperimentConfig = iosExperiments(remoteConfig)
 
     private val satellitesEnabled: Boolean = experiments.isEnabled(Experiment.SATELLITES)
+    private val milkyWayEnabled: Boolean = experiments.isEnabled(Experiment.MILKY_WAY)
 
     private val supportDirectory: String =
         checkNotNull(
@@ -184,12 +191,18 @@ class IosAppGraph(
 
     private val satellites = IosSatellites("$supportDirectory/satellites", analytics)
 
-    // The build number stands in for Android's versionCode in the startup gates; at least 1, the
-    // warm-welcome floor below.
+    // Stands in for Android's versionCode in the startup gates. A rising key from the version:
+    // build numbers restart each release (2.1.3 and 2.5.0 were both build 2). Falls back to the
+    // build number, and is at least 1, the warm-welcome floor below.
     private val appVersion: Long =
         (
-            (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion") as? String)
-                ?.toLongOrNull() ?: 1L
+            marketingVersionKey(
+                NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString")
+                    as? String,
+            )
+                ?: (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion") as? String)
+                    ?.toLongOrNull()
+                ?: 1L
         ).coerceAtLeast(1L)
 
     // Android's floor is one of its own versionCodes; against it a tour seen at an iOS build
@@ -336,6 +349,7 @@ class IosAppGraph(
                             emptyFlow()
                         },
                     satellitesEnabled = satellitesEnabled,
+                    milkyWayEnabled = milkyWayEnabled,
                 ).also { registry = it }
         }
     }
@@ -517,6 +531,28 @@ class IosAppGraph(
         )
     }
 
+    /**
+     * One per app. Its cache is in Caches, so backups leave it out. Only the Tonight sheet asks it
+     * for anything (cloud-forecast.md §5).
+     */
+    private val cloudForecast by lazy {
+        val caches =
+            NSFileManager.defaultManager
+                .URLForDirectory(NSCachesDirectory, NSUserDomainMask, null, true, null)
+                ?.path
+        CloudForecastRepository(
+            source = UrlSessionCloudForecastSource(iosAppVersionName()),
+            files = DirectoryTextFiles("${checkNotNull(caches) { "no Caches directory" }}/clouds"),
+            experiments = experiments,
+            settings = settings,
+            startupRouter = startupRouter,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            onRequestFailed = {
+                analytics.trackEvent(AnalyticsEvents.CLOUD_FORECAST_FAILED_EVENT)
+            },
+        )
+    }
+
     /** The Tonight sheet (D149), with the messages from the team in its notices. */
     fun tonightViewModel(): TonightViewModel =
         TonightViewModel(
@@ -551,6 +587,7 @@ class IosAppGraph(
             tileImage = { catalog().objectInfo(CelestialObjectId(it), locale.value)?.imageRef },
             analytics = analytics,
             pick = tonightPickCache::pick,
+            cloudSource = RepositoryTonightClouds(cloudForecast, settings, experiments),
         )
 
     /** Tells [onResult] whether a background refresh has anything to do now. */
@@ -633,6 +670,7 @@ class IosAppGraph(
             settings,
             skySettings,
             satellitesEnabled = satellitesEnabled,
+            milkyWayEnabled = milkyWayEnabled,
             notificationsEnabled = experiments.isEnabled(Experiment.NOTIFICATIONS),
             satelliteStatus =
                 if (satellitesEnabled) {
@@ -663,7 +701,8 @@ class IosAppGraph(
             locale = locale,
             ephemeris = MeeusEphemeris,
             now = timeController::now,
-            times = timeController.times,
+            skyTimes = timeController.skyTimes,
+            skyNow = timeController::skyNow,
             settings = settings,
             // Android's Log.e; stdout reaches the device console (devicectl --console).
             logError = { message, cause -> println("SearchViewModel: $message: $cause") },

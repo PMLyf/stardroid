@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import com.google.android.stardroid.analytics.AnalyticsEvents
 import com.google.android.stardroid.events.NightKind
 import com.google.android.stardroid.surfaces.HighlightDot
-import com.google.android.stardroid.surfaces.WidgetColors
 import com.google.android.stardroid.surfaces.highlightDot
 import com.google.android.stardroid.ui.common.OffscreenRenderHost
 import com.google.android.stardroid.ui.common.formattedStringResource
@@ -134,6 +134,8 @@ fun TonightSheet(
                 viewModel.close()
                 onSetLocation()
             },
+            onAgreeToClouds = viewModel::agreeToClouds,
+            onDeclineClouds = viewModel::declineClouds,
             widgetRow = widgetRow,
             shareButton = shareButton,
         )
@@ -165,6 +167,8 @@ internal fun TonightContent(
     onOpenPick: (String) -> Unit,
     onFindPick: (String) -> Unit,
     onSetLocation: () -> Unit,
+    onAgreeToClouds: () -> Unit,
+    onDeclineClouds: () -> Unit,
     widgetRow: (@Composable () -> Unit)? = null,
     shareButton: TonightShareButtonState? = null,
 ) {
@@ -201,7 +205,18 @@ internal fun TonightContent(
         val timeline = state.timeline
         val labels = state.timelineLabels
         if (timeline != null && labels != null) {
-            TimelineCard(timeline, labels, pickPending = state.pick == PickState.Loading)
+            val clouds = state.clouds
+            val forecast = clouds as? CloudsState.Forecast
+            val cloudSentence = forecast?.let { cloudText(it.sentence) }
+            TimelineCard(
+                timeline,
+                labels,
+                pickPending = state.pick == PickState.Loading,
+                clouds = clouds,
+                cloudSentence = cloudSentence,
+            )
+            if (forecast != null && cloudSentence != null) CloudLine(cloudSentence, forecast.credit)
+            if (clouds == CloudsState.Offer) CloudOffer(onAgreeToClouds, onDeclineClouds)
         }
         if (state.notices.isNotEmpty()) {
             Text(
@@ -331,7 +346,7 @@ private fun Highlight(
                 .padding(top = 6.dp)
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(dotColor(row.quality)),
+                .background(MaterialTheme.colorScheme.dotColor(row.quality)),
         )
         Column(Modifier.weight(1f, fill = true)) {
             Text(row.text, style = MaterialTheme.typography.bodyLarge)
@@ -384,7 +399,7 @@ private fun ComingUpItem(
                 .padding(top = 6.dp)
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(dotColor(row.dot)),
+                .background(MaterialTheme.colorScheme.dotColor(row.dot)),
         )
         Column(Modifier.weight(1f, fill = true)) {
             Text(comingUpName(row), style = MaterialTheme.typography.bodyLarge)
@@ -428,13 +443,12 @@ private fun comingUpDetail(row: ComingUpRow): String {
     return if (extra == null) row.date else "${row.date} · $extra"
 }
 
-internal fun dotColor(quality: Double): Color = dotColor(highlightDot(quality))
+internal fun ColorScheme.dotColor(quality: Double): Color = dotColor(highlightDot(quality))
 
-private fun dotColor(dot: HighlightDot): Color =
-    Color(
-        when (dot) {
-            HighlightDot.GOLD -> WidgetColors.STAR_GOLD
-            HighlightDot.BLUE -> WidgetColors.DOT_BLUE
-            HighlightDot.DIM -> WidgetColors.DOT_DIM
-        },
-    )
+/** By day these are the widgets' dot colours; the night scheme makes them red. */
+internal fun ColorScheme.dotColor(dot: HighlightDot): Color =
+    when (dot) {
+        HighlightDot.GOLD -> primary
+        HighlightDot.BLUE -> secondary
+        HighlightDot.DIM -> outline
+    }

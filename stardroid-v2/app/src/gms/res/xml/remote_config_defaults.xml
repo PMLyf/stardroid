@@ -35,6 +35,14 @@
         <key>ar_debug_stamp_enabled</key>
         <value>false</value>
     </entry>
+    <entry>
+        <key>cloud_forecast_enabled</key>
+        <value>false</value>
+    </entry>
+    <entry>
+        <key>milky_way_enabled</key>
+        <value>true</value>
+    </entry>
     <!-- The "announcements" JSON parameter deliberately has no default: it is not an
          Experiment, and an absent key reads as the empty string, i.e. no messages. -->
 </defaultsMap>
